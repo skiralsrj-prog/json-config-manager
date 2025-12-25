@@ -37,3 +37,38 @@ class ConfigManager:
             d = d.setdefault(k, {})
         d[keys[-1]] = value
         self.save()
+
+    def merge(self, other_path):
+        with open(other_path, 'r') as f:
+            other = json.load(f)
+        self._deep_merge(self.data, other)
+        self.save()
+
+    def diff(self, other_path):
+        with open(other_path, 'r') as f:
+            other = json.load(f)
+        return self._diff_dicts(self.data, other)
+
+    @staticmethod
+    def _deep_merge(base, override):
+        for k, v in override.items():
+            if k in base and isinstance(base[k], dict) and isinstance(v, dict):
+                ConfigManager._deep_merge(base[k], v)
+            else:
+                base[k] = copy.deepcopy(v)
+
+    @staticmethod
+    def _diff_dicts(a, b, path=''):
+        diffs = []
+        all_keys = set(list(a.keys()) + list(b.keys()))
+        for k in sorted(all_keys):
+            p = f'{path}.{k}' if path else k
+            if k not in a:
+                diffs.append(f'+ {p}: {b[k]}')
+            elif k not in b:
+                diffs.append(f'- {p}: {a[k]}')
+            elif isinstance(a[k], dict) and isinstance(b[k], dict):
+                diffs.extend(ConfigManager._diff_dicts(a[k], b[k], p))
+            elif a[k] != b[k]:
+                diffs.append(f'~ {p}: {a[k]} -> {b[k]}')
+        return diffs
